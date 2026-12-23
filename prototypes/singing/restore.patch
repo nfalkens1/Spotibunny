@@ -1,0 +1,214 @@
+diff --color -ru a/README.md b/README.md
+--- a/README.md
++++ b/README.md
+@@ -9,15 +9,14 @@
+ 
+ ## Privacy
+ 
+-Spotify's sound is analysed in memory and never stored. The only thing sent out is
+-the ID of a playlist you add, to Spotify, to look up its name.
++Spotify's sound is analysed in memory and never stored. Song titles, artists and lengths are sent to
++[LRCLIB](https://lrclib.net) to find synced lyrics. Playlist IDs are sent to Spotify to look up names.
+ 
+ ## Structure
+ 
+-- `ui/`: bunny, player, and beat and mood detection (`music.js`), plain HTML/CSS/JS with no Mac-specific logic
++- `ui/`: bunny, player, beat and mood detection (`music.js`) and singing (`lyrics.js`), plain HTML/CSS/JS with no Mac-specific logic
+ - `mac/`: the Mac host (floating window, Spotify control)
+ - `art/`: scripts and source images that generate `ui/bunny/` (`python3 art/build.py`)
+-- `prototypes/`: parked ideas that are not part of the app
+ 
+ A future Raspberry Pi version can reuse `ui/` with a different host.
+ 
+@@ -28,7 +27,8 @@
+     { type: "playback", state, title, artist, position, duration, volume, shuffling }
+ 
+     { type: "audio", rate, frames }  // band powers, see SpotifyAudio.bandEdges
+-    { type: "mood", name: "auto" | "chill" | "groove" | "bouncy" | "headbang" }
++    { type: "lyrics", title, artist, duration, synced }  // LRC text
++    { type: "mood", name: "auto" | "chill" | "groove" | "sing" | "bouncy" | "headbang" }
+     { type: "playlist", uri, name } or { type: "playlist", error }
+ 
+ `state` is `playing`, `paused`, `stopped`, `closed`, `denied` or `unavailable`. Times are in
+diff --color -ru a/mac/Sources/Spotibunny/SpotifyPlayer.swift b/mac/Sources/Spotibunny/SpotifyPlayer.swift
+--- a/mac/Sources/Spotibunny/SpotifyPlayer.swift
++++ b/mac/Sources/Spotibunny/SpotifyPlayer.swift
+@@ -5,6 +5,8 @@
+ @MainActor
+ final class SpotifyPlayer {
+     private static let bundleID = "com.spotify.client"
++    /// The track in the latest `playback()`, such as spotify:track:... (ads, podcasts and local files differ).
++    private(set) var trackURI = ""
+     private var scripts: [String: NSAppleScript] = [:]
+ 
+     private var isRunning: Bool {
+@@ -19,11 +21,11 @@
+             if player state is stopped then return {"stopped"}
+             set s to "paused"
+             if player state is playing then set s to "playing"
+-            return {s, name of current track, artist of current track, player position, duration of current track, sound volume, shuffling}
++            return {s, name of current track, artist of current track, player position, duration of current track, sound volume, shuffling, spotify url of current track}
+             """)
+         if error == -1743 { return message("denied") } // Automation permission refused
+         guard let result, result.numberOfItems > 0 else { return message("unavailable") }
+-        guard result.numberOfItems == 7 else { return message("stopped") }
++        guard result.numberOfItems == 8 else { return message("stopped") }
+ 
+         var msg = message(result.atIndex(1)?.stringValue ?? "unavailable")
+         msg["title"] = result.atIndex(2)?.stringValue ?? ""
+@@ -32,6 +34,7 @@
+         msg["duration"] = (result.atIndex(5)?.doubleValue ?? 0) / 1000 // reported in ms
+         msg["volume"] = Int(result.atIndex(6)?.int32Value ?? 0)
+         msg["shuffling"] = result.atIndex(7)?.booleanValue ?? false
++        trackURI = result.atIndex(8)?.stringValue ?? ""
+         return msg
+     }
+ 
+diff --color -ru a/mac/Sources/Spotibunny/Web.swift b/mac/Sources/Spotibunny/Web.swift
+--- a/mac/Sources/Spotibunny/Web.swift
++++ b/mac/Sources/Spotibunny/Web.swift
+@@ -9,4 +9,16 @@
+               (response as? HTTPURLResponse)?.statusCode == 200 else { return nil }
+         return try? JSONDecoder().decode(type, from: data)
+     }
++
++    /// Time-synced lyrics from LRCLIB, which receives the title, artist and length.
++    static func syncedLyrics(title: String, artist: String, duration: Double) async -> String? {
++        struct Lyrics: Decodable { let syncedLyrics: String? }
++        var url = URLComponents(string: "https://lrclib.net/api/get")!
++        url.queryItems = [URLQueryItem(name: "track_name", value: title),
++                          URLQueryItem(name: "artist_name", value: artist),
++                          URLQueryItem(name: "duration", value: String(Int(duration.rounded())))]
++        // A plain "+" would be read as a space.
++        url.percentEncodedQuery = url.percentEncodedQuery?.replacingOccurrences(of: "+", with: "%2B")
++        return await json(Lyrics.self, from: url.url!)?.syncedLyrics
++    }
+ }
+diff --color -ru a/mac/Sources/Spotibunny/main.swift b/mac/Sources/Spotibunny/main.swift
+--- a/mac/Sources/Spotibunny/main.swift
++++ b/mac/Sources/Spotibunny/main.swift
+@@ -8,7 +8,7 @@
+     override func willOpenMenu(_ menu: NSMenu, with event: NSEvent) {
+         menu.removeAllItems()
+         let moods = NSMenu()
+-        for mood in ["auto", "chill", "groove", "bouncy", "headbang"] {
++        for mood in ["auto", "chill", "groove", "sing", "bouncy", "headbang"] {
+             let item = moods.addItem(withTitle: mood.capitalized, action: #selector(pickMood(_:)), keyEquivalent: "")
+             item.target = self
+             item.representedObject = mood
+@@ -31,6 +31,7 @@
+     private var panel: NSPanel!
+     private var webView: BunnyWebView!
+     private var timer: Timer?
++    private var lyricsTrack = "" // the last track looked up
+     private var dragOffset: NSPoint?
+ 
+     func applicationDidFinishLaunching(_ notification: Notification) {
+@@ -81,13 +82,28 @@
+     @objc private func refresh() {
+         let playback = player.playback()
+         sendToUI(playback)
++        findLyrics(for: playback)
+         audio.update(playing: playback["state"] as? String == "playing")
+         if UserDefaults.standard.bool(forKey: "debug") { logMusic() }
+     }
+ 
++    private func findLyrics(for playback: [String: Any]) {
++        let track = player.trackURI
++        guard playback["state"] as? String == "playing", track != lyricsTrack else { return }
++        lyricsTrack = track
++        // Real songs only: never look up ads, podcasts or the user's own files.
++        guard track.hasPrefix("spotify:track:"), let title = playback["title"] as? String,
++              let artist = playback["artist"] as? String, let duration = playback["duration"] as? Double else { return }
++        Task {
++            guard let synced = await Web.syncedLyrics(title: title, artist: artist, duration: duration),
++                  track == lyricsTrack else { return }
++            sendToUI(["type": "lyrics", "title": title, "artist": artist, "duration": duration, "synced": synced])
++        }
++    }
++
+     /// Enable with `defaults write local.spotibunny debug -bool true`.
+     private func logMusic() {
+-        let state = "JSON.stringify([music.bpm, music.confidence, music.intensity, music.features, music.raw, music.mood, dance.loop])"
++        let state = "JSON.stringify([music.bpm, music.confidence, music.intensity, music.features, music.raw, music.mood, passages.length, dance.loop])"
+         webView.evaluateJavaScript(state) { result, _ in log("music \(result as? String ?? "-")") }
+     }
+ 
+diff --color -ru a/ui/app.js b/ui/app.js
+--- a/ui/app.js
++++ b/ui/app.js
+@@ -14,6 +14,7 @@
+ 
+ let playback = { state: 'unavailable' };
+ const music = new Music();
++let passages = []; // parts of this song the bunny sings along to
+ let pickedMood = null; // chosen by hand; null follows the music
+ let receivedAt = 0;
+ let volumeChangedAt = -Infinity;
+@@ -22,9 +23,15 @@
+   receive(message) {
+     if (message.type === 'mood') pickedMood = message.name in SPRITES.loops ? message.name : null;
+     if (message.type === 'audio') music.push(performance.now() / 1000, message.rate, message.frames);
++    if (message.type === 'lyrics' && message.title === playback.title && message.artist === playback.artist) {
++      passages = singingPassages(message.synced, message.duration);
++    }
+     if (message.type === 'playlist') receivePlaylist(message);
+     if (message.type !== 'playback') return;
+-    if (message.title !== playback.title || message.artist !== playback.artist) music.reset();
++    if (message.title !== playback.title || message.artist !== playback.artist) {
++      music.reset();
++      passages = [];
++    }
+     playback = message;
+     receivedAt = performance.now();
+     const [title, artist] = STATUS[message.state] ?? [message.title, message.artist];
+@@ -83,7 +90,7 @@
+ let dance = { loop: 'idle', beat: 0, time: 0 };
+ 
+ // Moves the dance on by one screen frame, easing towards the music's beat so it never jumps.
+-function stepDance(now, playing) {
++function stepDance(now, playing, position) {
+   const elapsed = Math.min((now - dance.time) / 1000, 0.1);
+   const heard = playing ? music.beatAt(now / 1000) : null;
+   const pace = music.bpm > FASTEST_BPM ? 0.5 : 1;
+@@ -94,7 +101,8 @@
+     const limit = (elapsed * bpm * 0.25) / 60;
+     beat += Math.min(Math.max(error - Math.round(error), -limit), limit);
+   }
+-  const wanted = playing ? pickedMood ?? music.mood ?? 'chill' : 'idle';
++  const singing = music.mood !== 'headbang' && passages.some(({ start, end }) => position >= start && position < end);
++  const wanted = playing ? pickedMood ?? (singing ? 'sing' : music.mood ?? 'chill') : 'idle';
+   // Change moods on a beat; stopping and starting happen at once.
+   const onBeat = Math.floor(beat) !== Math.floor(dance.beat);
+   const paused = wanted === 'idle' || dance.loop === 'idle';
+@@ -110,7 +118,7 @@
+   const played = Math.floor(progress * (duration ?? 0));
+   $('played').textContent = duration ? formatTime(played) : '';
+   $('remaining').textContent = duration ? `-${formatTime(Math.floor(duration) - played)}` : '';
+-  stepDance(now, playing);
++  stepDance(now, playing, position);
+   drawBunny(ctx, dance.loop, dance.beat);
+   requestAnimationFrame(frame);
+ }
+diff --color -ru a/ui/bunny/sprites.js b/ui/bunny/sprites.js
+--- a/ui/bunny/sprites.js
++++ b/ui/bunny/sprites.js
+@@ -6,6 +6,7 @@
+     idle: { file: 'bunny/idle.png', frames: 8, beats: 4, beatFrame: 4 },
+     chill: { file: 'bunny/chill.png', frames: 32, beats: 2, beatFrame: 8 },
+     groove: { file: 'bunny/groove.png', frames: 32, beats: 2, beatFrame: 8 },
++    sing: { file: 'bunny/sing.png', frames: 64, beats: 4, beatFrame: 8 },
+     bouncy: { file: 'bunny/bouncy.png', frames: 16, beats: 1, beatFrame: 0 },
+     headbang: { file: 'bunny/headbang.png', frames: 16, beats: 1, beatFrame: 4 },
+   },
+diff --color -ru a/ui/index.html b/ui/index.html
+--- a/ui/index.html
++++ b/ui/index.html
+@@ -47,6 +47,7 @@
+ </section>
+ <script src="bunny/sprites.js"></script>
+ <script src="bunny.js"></script>
++<script src="lyrics.js"></script>
+ <script src="music.js"></script>
+ <script src="app.js"></script>
+ <script src="menu.js"></script>

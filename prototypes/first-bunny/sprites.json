@@ -1,0 +1,42 @@
+{
+  "idle": {
+    "file": "idle.png",
+    "frameWidth": 80,
+    "frameHeight": 80,
+    "frames": 8,
+    "beats": 4,
+    "beatFrame": 4
+  },
+  "chill": {
+    "file": "chill.png",
+    "frameWidth": 80,
+    "frameHeight": 80,
+    "frames": 16,
+    "beats": 2,
+    "beatFrame": 5
+  },
+  "bouncy": {
+    "file": "bouncy.png",
+    "frameWidth": 80,
+    "frameHeight": 80,
+    "frames": 8,
+    "beats": 1,
+    "beatFrame": 7
+  },
+  "headbang": {
+    "file": "headbang.png",
+    "frameWidth": 80,
+    "frameHeight": 80,
+    "frames": 8,
+    "beats": 1,
+    "beatFrame": 2
+  },
+  "sing": {
+    "file": "sing.png",
+    "frameWidth": 80,
+    "frameHeight": 80,
+    "frames": 16,
+    "beats": 2,
+    "beatFrame": 4
+  }
+}

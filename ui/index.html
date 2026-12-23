@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Spotibunny</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<canvas id="bunny"></canvas>
+<div id="tools" hidden>
+  <label id="volume-popup">
+    <input id="volume" type="range" min="0" max="100" aria-label="Volume">
+    <svg viewBox="0 0 16 16"><path d="M1 5h3l5-4v14l-5-4H1zM11 5h2v6h-2z"/></svg>
+  </label>
+  <div id="tool-buttons">
+    <button id="quit" class="tool" aria-label="Quit Spotibunny" title="Quit"><svg viewBox="0 0 16 16"><path d="M3 5l2-2 3 3 3-3 2 2-3 3 3 3-2 2-3-3-3 3-2-2 3-3z"/></svg></button>
+    <button id="menu-button" class="tool" aria-label="Menu" title="Menu"><svg viewBox="0 0 16 16"><path d="M2 3h12v2H2zM2 7h12v2H2zM2 11h12v2H2z"/></svg></button>
+  </div>
+</div>
+<section id="menu" hidden>
+  <div data-view="main">
+    <button class="item" data-open="playlists">Playlists</button>
+    <button class="item" data-open="colors">Player color</button>
+  </div>
+  <div data-view="playlists" hidden>
+    <button class="item back" data-open="main">‹ Playlists</button>
+    <div id="playlists"></div>
+    <button id="add-playlist" class="item">+ Add copied link</button>
+    <div id="playlist-status">In Spotify: Share &gt; Copy link</div>
+  </div>
+  <div data-view="colors" hidden>
+    <button class="item back" data-open="main">‹ Player color</button>
+    <div id="themes"></div>
+  </div>
+</section>
+<section id="player">
+  <div id="title">Spotibunny</div>
+  <div id="artist"></div>
+  <div id="times"><span id="played"></span><span id="remaining"></span></div>
+  <div id="bar"><div id="fill"></div></div>
+  <div id="controls">
+    <button id="shuffle" data-command="shuffle" aria-label="Shuffle" aria-pressed="false" title="Shuffle"><svg viewBox="0 0 16 16"><path d="M1 3h3.5l6 8H12V9l3.5 3-3.5 3v-2H9.5l-6-8H1zM9.5 3H12V1l3.5 3L12 7V5h-1.5L9 7 7.7 5.4zM1 11h2.5L5 9l1.3 1.6L4.5 13H1z"/></svg></button>
+    <button data-command="previous" aria-label="Rewind"><svg viewBox="0 0 16 16"><path d="M2 3h2v10H2zM14 3v10L5 8z"/></svg></button>
+    <button data-command="toggle" aria-label="Play or pause"><svg viewBox="0 0 16 16"><path class="play" d="M4 2l10 6-10 6z"/><path class="pause" d="M3 2h4v12H3zM9 2h4v12H9z"/></svg></button>
+    <button data-command="next" aria-label="Skip"><svg viewBox="0 0 16 16"><path d="M12 3h2v10h-2zM2 3l9 5-9 5z"/></svg></button>
+  </div>
+</section>
+<script src="bunny/sprites.js"></script>
+<script src="bunny.js"></script>
+<script src="music.js"></script>
+<script src="memory.js"></script>
+<script src="app.js"></script>
+<script src="menu.js"></script>
+</body>
+</html>

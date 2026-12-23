@@ -1,0 +1,67 @@
+* { box-sizing: border-box; margin: 0; }
+html, body { height: 100%; overflow: hidden; background: transparent; }
+body {
+  display: flex; flex-direction: column; align-items: center; justify-content: flex-end;
+  padding: 6px 38px 6px 6px; /* room for the tool buttons */ cursor: grab; user-select: none; -webkit-user-select: none;
+  font: 12px ui-monospace, Menlo, monospace; color: #fff;
+}
+body.dragging { cursor: grabbing; }
+/* The bunny sits on the player, with its paws hanging over the edge. */
+#bunny { flex: none; image-rendering: pixelated; position: relative; z-index: 1; margin-bottom: calc(-1 * var(--paws)); }
+#player {
+  width: 208px; padding: calc(var(--paws) - 5px) 10px 6px; text-align: center;
+  background: var(--panel); border: 2px solid #fff; border-radius: 6px;
+}
+#title, #artist { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+#title { font-weight: 700; }
+#artist { font-size: 10px; opacity: 0.8; min-height: 13px; }
+#times { display: flex; justify-content: space-between; height: 13px; margin-top: 3px; font-size: 10px; opacity: 0.8; }
+#bar { height: 4px; margin: 2px 0 3px; background: var(--track); }
+#fill { height: 100%; width: 0; background: var(--accent); }
+#controls { position: relative; display: flex; justify-content: center; gap: 14px; }
+button { width: 24px; height: 20px; padding: 3px; border: 0; background: none; color: inherit; cursor: pointer; }
+button:hover { opacity: 0.75; }
+/* Centred between the player's left border and the rewind button. Dimmed when off, dotted when on. */
+#shuffle { position: absolute; left: 4px; opacity: 0.45; }
+#shuffle[aria-pressed="true"] { opacity: 1; }
+#shuffle[aria-pressed="true"]::after {
+  content: ""; position: absolute; left: 10px; bottom: -2px; width: 4px; height: 4px; background: currentColor;
+}
+button:active { transform: translateY(1px); }
+svg { width: 100%; height: 100%; fill: currentColor; }
+[hidden] { display: none !important; }
+#tools { position: absolute; right: 4px; bottom: 200px; z-index: 2; display: flex; align-items: flex-end; gap: 6px; }
+#volume-popup {
+  padding: 5px 4px 3px; display: flex; flex-direction: column; align-items: center; gap: 3px;
+  background: var(--panel); border: 2px solid #fff; border-radius: 6px; cursor: pointer;
+}
+#tool-buttons { display: flex; flex-direction: column; gap: 6px; }
+.tool { width: 26px; height: 26px; padding: 4px; background: var(--panel); border: 2px solid #fff; border-radius: 6px; }
+#quit { background: #c62f3b; }
+#menu {
+  position: absolute; left: 21px; bottom: 6px; z-index: 3; width: 208px; min-height: 100px; max-height: 196px; padding: 6px;
+  overflow-y: auto; background: var(--panel); border: 2px solid #fff; border-radius: 6px; cursor: default;
+}
+.item {
+  display: block; width: 100%; height: auto; padding: 6px; border-radius: 4px; text-align: left;
+  font: inherit; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
+}
+.item:hover, .remove:hover { opacity: 1; background: var(--track); }
+.back { font-weight: 700; }
+.row { display: flex; }
+.row .item { flex: 1; min-width: 0; }
+.remove { flex: none; height: auto; border-radius: 4px; font: inherit; }
+#playlist-status { padding: 2px 6px; font-size: 10px; opacity: 0.8; }
+#themes { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; padding: 6px; }
+.swatch { width: 100%; height: 28px; border: 2px solid rgb(255 255 255 / 0.4); border-radius: 4px; }
+.swatch.selected { border-color: #fff; box-shadow: 0 0 0 1px #fff; }
+#volume-popup svg { width: 10px; height: 10px; }
+#volume {
+  writing-mode: vertical-lr; direction: rtl; /* loudest at the top */
+  width: 12px; height: 50px; margin: 0; background: none; -webkit-appearance: none; appearance: none;
+}
+#volume::-webkit-slider-runnable-track { width: 4px; background: var(--track); }
+#volume::-webkit-slider-thumb { -webkit-appearance: none; width: 12px; height: 8px; margin-left: -4px; background: var(--accent); }
+#volume:disabled { opacity: 0.4; cursor: default; }
+.pause, .playing .play { display: none; }
+.playing .pause { display: inline; }
